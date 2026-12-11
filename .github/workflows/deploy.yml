@@ -1,0 +1,54 @@
+name: Deploy to AWS
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
+      ALLOWED_ORIGIN: ${{ vars.ALLOWED_ORIGIN }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Set up AWS SAM
+        uses: aws-actions/setup-sam@v2
+
+      - name: Validate deployment configuration
+        run: |
+          test -n "$AWS_REGION" || { echo "Set the AWS_REGION repository variable"; exit 1; }
+          test -n "$AWS_ROLE_ARN" || { echo "Set the AWS_ROLE_ARN repository variable"; exit 1; }
+          test -n "$ALLOWED_ORIGIN" || { echo "Set the ALLOWED_ORIGIN repository variable"; exit 1; }
+
+      - name: Configure AWS credentials with OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Build and deploy
+        run: |
+          sam build --template-file template.yaml
+          sam deploy \
+            --stack-name serverless-s3-file-service \
+            --region "$AWS_REGION" \
+            --resolve-s3 \
+            --capabilities CAPABILITY_IAM \
+            --no-confirm-changeset \
+            --no-fail-on-empty-changeset \
+            --parameter-overrides "AllowedOrigin=${ALLOWED_ORIGIN}"

@@ -48,6 +48,38 @@ sam deploy --guided
 
 Set `AllowedOrigin` to the exact origin of your frontend when prompted. SAM prints the API URL after deployment.
 
+### Deploy from GitHub Actions
+
+The **Deploy to AWS** workflow is manual-only. To configure it:
+
+1. In AWS IAM, add the GitHub OIDC provider `https://token.actions.githubusercontent.com` with audience `sts.amazonaws.com` if your account does not already have it.
+2. Create an IAM role trusted only by this repository's `main` branch. Use the role ARN in the next step. Its permissions must allow CloudFormation/SAM to deploy this stack's API Gateway, Lambda, S3 bucket/policy, IAM roles, and SAM artifacts bucket; keep them scoped to this project.
+3. In the repository's **Settings → Secrets and variables → Actions → Variables**, add `AWS_ROLE_ARN`, `AWS_REGION`, and `ALLOWED_ORIGIN` (for example, `https://your-site.example`).
+4. Open **Actions → Deploy to AWS → Run workflow** and select `main`.
+
+Use this trust-policy condition for the role, replacing `<ACCOUNT_ID>`:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Effect": "Allow",
+    "Principal": {
+      "Federated": "arn:aws:iam::<ACCOUNT_ID>:oidc-provider/token.actions.githubusercontent.com"
+    },
+    "Action": "sts:AssumeRoleWithWebIdentity",
+    "Condition": {
+      "StringEquals": {
+        "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
+        "token.actions.githubusercontent.com:sub": "repo:nafman1920/serverless-s3-file-service:ref:refs/heads/main"
+      }
+    }
+  }]
+}
+```
+
+The workflow requests short-lived credentials through OIDC; no AWS access keys are stored in GitHub.
+
 Remove the stack when finished to avoid ongoing AWS charges:
 
 ```sh
